@@ -24,6 +24,8 @@ mate_font_viewer_SOURCES = \
 	font-utils.c \
 	gd-main-toolbar.h \
 	gd-main-toolbar.c \
+	mate-desktop-thumbnail.h \
+	mate-desktop-thumbnail.c \
 	sushi-font-widget.h \
 	sushi-font-widget.c \
 	font-view.c
@@ -36,14 +38,6 @@ desktop_in_files = mate-font-viewer.desktop.in
 desktop_DATA = $(desktop_in_files:.desktop.in=.desktop)
 $(desktop_DATA): $(desktop_in_files)
 	$(AM_V_GEN) $(MSGFMT) --desktop --keyword= --keyword=Name --keyword=Comment --keyword=Keywords --template $< -d $(top_srcdir)/po -o $@
-
-install-data-local: install-desktop-database
-
-install-desktop-database: install-desktopDATA
-	update-desktop-database $(DESTDIR)$(desktopdir)
-
-uninstall-local:
-	rm -f $(DESTDIR)$(desktopdir)/mimeinfo.cache
 
 CLEANFILES = $(desktop_DATA) \
   $(schemas_DATA) $(directory_DATA)

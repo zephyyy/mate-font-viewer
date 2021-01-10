@@ -36,7 +36,7 @@
 #include <fontconfig/fontconfig.h>
 
 #define MATE_DESKTOP_USE_UNSTABLE_API
-#include <libmate-desktop/mate-desktop-thumbnail.h>
+#include "mate-desktop-thumbnail.h"
 
 #include "font-model.h"
 #include "font-utils.h"

@@ -1,30 +1,7 @@
-SUBDIRS = po libwindow-settings capplets font-viewer help man
-DIST_SUBDIRS = po libwindow-settings capplets font-viewer help libslab shell typing-break man
-
-if HAVE_LIBMATESLAB
-SUBDIRS += libslab
-endif
-
-if HAVE_LIBMATESLAB
-SUBDIRS += shell
-endif
-
-if HAVE_TYPING_BREAK
-SUBDIRS += typing-break
-endif
-
-gsettingsschema_in_files = \
-	org.mate.control-center.gschema.xml.in \
-	org.mate.control-center.keybinding.gschema.xml.in
-
-gsettings_SCHEMAS = $(gsettingsschema_in_files:.xml.in=.xml)
-@GSETTINGS_RULES@
+SUBDIRS = font-viewer man
+DIST_SUBDIRS = font-viewer man
 
 ACLOCAL_AMFLAGS = -I m4 ${ACLOCAL_FLAGS}
-
-CLEANFILES = \
-	$(gsettings_SCHEMAS) \
-	*.gschema.valid
 
 MAINTAINERCLEANFILES = \
 	$(srcdir)/INSTALL \
@@ -47,7 +24,6 @@ MAINTAINERCLEANFILES = \
 
 EXTRA_DIST = \
 	autogen.sh \
-	its	\
 	$(gsettingsschema_in_files)
 
 DISTCHECK_CONFIGURE_FLAGS = \
@@ -56,15 +32,3 @@ DISTCHECK_CONFIGURE_FLAGS = \
 	CFLAGS='-Wno-deprecated-declarations'
 
 GITIGNOREFILES=m4
-
-# Build ChangeLog from GIT  history
-ChangeLog:
-	$(AM_V_GEN) if test -d $(top_srcdir)/.git; then \
-		GIT_DIR="$(top_srcdir)/.git" git log --stat > $@; \
-	fi
-
-dist: ChangeLog
-
-.PHONY: ChangeLog
-
--include $(top_srcdir)/git.mk
