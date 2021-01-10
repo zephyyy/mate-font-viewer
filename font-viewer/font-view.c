@@ -55,7 +55,6 @@ typedef struct {
     GtkWidget *side_grid;
     GtkWidget *font_widget;
     GtkWidget *info_button;
-    GtkWidget *install_button;
     GtkWidget *back_button;
     GtkWidget *notebook;
     GtkWidget *swin_view;
@@ -78,22 +77,6 @@ typedef struct {
 G_DEFINE_TYPE (FontViewApplication, font_view_application, GTK_TYPE_APPLICATION);
 
 static void font_view_application_do_overview (FontViewApplication *self);
-
-static const gchar *app_menu =
-    "<interface>"
-    "  <menu id=\"app-menu\">"
-    "    <section>"
-    "      <item>"
-    "        <attribute name=\"action\">app.about</attribute>"
-    "	     <attribute name=\"label\" translatable=\"yes\">About Font Viewer</attribute>"
-    "      </item>"
-    "      <item>"
-    "       <attribute name=\"action\">app.quit</attribute>"
-    "	    <attribute name=\"label\" translatable=\"yes\">Quit</attribute>"
-    "      </item>"
-    "    </section>"
-    "  <menu>"
-    "</interface>";
 
 #define VIEW_ITEM_WIDTH 140
 #define VIEW_ITEM_WRAP_WIDTH 128
@@ -280,138 +263,6 @@ populate_grid (FontViewApplication *self,
 }
 
 static void
-install_button_refresh_appearance (FontViewApplication *self,
-                                   GError *error)
-{
-    FT_Face face;
-
-    if (error != NULL) {
-        gtk_button_set_label (GTK_BUTTON (self->install_button), _("Install Failed"));
-        gtk_widget_set_sensitive (self->install_button, FALSE);
-    } else {
-        face = sushi_font_widget_get_ft_face (SUSHI_FONT_WIDGET (self->font_widget));
-
-        if (font_view_model_get_iter_for_face (FONT_VIEW_MODEL (self->model), face, NULL)) {
-            gtk_button_set_label (GTK_BUTTON (self->install_button), _("Installed"));
-            gtk_widget_set_sensitive (self->install_button, FALSE);
-        } else {
-            gtk_button_set_label (GTK_BUTTON (self->install_button), _("Install"));
-            gtk_widget_set_sensitive (self->install_button, TRUE);
-        }
-    }
-}
-
-static void
-font_install_finished_cb (GObject      *source_object,
-                          GAsyncResult *res,
-                          gpointer      user_data)
-{
-    FontViewApplication *self = user_data;
-    GError *err = NULL;
-
-    g_file_copy_finish (G_FILE (source_object), res, &err);
-
-    if (err != NULL) {
-        install_button_refresh_appearance (self, err);
-
-        g_debug ("Install failed: %s", err->message);
-        g_error_free (err);
-    }
-}
-
-static void
-font_model_config_changed_cb (FontViewModel *model,
-                              gpointer user_data)
-{
-    FontViewApplication *self = user_data;
-
-    if (self->font_file != NULL)
-        install_button_refresh_appearance (self, NULL);
-}
-
-static void
-install_button_clicked_cb (GtkButton *button,
-                           gpointer user_data)
-{
-    FontViewApplication *self = user_data;
-    gchar *dest_filename;
-    GError *err = NULL;
-    FcConfig *config;
-    FcStrList *str_list;
-    FcChar8 *path;
-    GFile *xdg_prefix, *home_prefix, *file;
-    GFile *xdg_location = NULL, *home_location = NULL;
-    GFile *dest_location = NULL, *dest_file;
-
-    config = FcConfigGetCurrent ();
-    str_list = FcConfigGetFontDirs (config);
-
-    home_prefix = g_file_new_for_path (g_get_home_dir ());
-    xdg_prefix = g_file_new_for_path (g_get_user_data_dir ());
-
-    /* pick the XDG location, if any, or fallback to the first location
-     * under the home directory.
-     */
-    while ((path = FcStrListNext (str_list)) != NULL) {
-        file = g_file_new_for_path ((const gchar *) path);
-
-        if (g_file_has_prefix (file, xdg_prefix)) {
-            xdg_location = file;
-            break;
-        }
-
-        if ((home_location == NULL) &&
-            g_file_has_prefix (file, home_prefix)) {
-            home_location = file;
-            break;
-        }
-
-        g_object_unref (file);
-    }
-
-    FcStrListDone (str_list);
-    g_object_unref (home_prefix);
-    g_object_unref (xdg_prefix);
-
-    if (xdg_location != NULL)
-        dest_location = g_object_ref (xdg_location);
-    else if (home_location != NULL)
-        dest_location = g_object_ref (home_location);
-
-    g_clear_object (&home_location);
-    g_clear_object (&xdg_location);
-
-    if (dest_location == NULL) {
-        g_warning ("Install failed: can't find any configured user font directory.");
-        return;
-    }
-
-    if (!g_file_query_exists (dest_location, NULL)) {
-        g_file_make_directory_with_parents (dest_location, NULL, &err);
-        if (err) {
-            /* TODO: show error dialog */
-            g_warning ("Could not create fonts directory: %s", err->message);
-            g_error_free (err);
-            g_object_unref (dest_location);
-            return;
-        }
-    }
-
-    /* create destination filename */
-    dest_filename = g_file_get_basename (self->font_file);
-    dest_file = g_file_get_child (dest_location, dest_filename);
-    g_free (dest_filename);
-
-
-    /* TODO: show error dialog if file exists */
-    g_file_copy_async (self->font_file, dest_file, G_FILE_COPY_NONE, 0, NULL, NULL, NULL,
-                       font_install_finished_cb, self);
-
-    g_object_unref (dest_file);
-    g_object_unref (dest_location);
-}
-
-static void
 back_button_clicked_cb (GtkButton *button,
                         gpointer user_data)
 {
@@ -464,8 +315,6 @@ font_widget_loaded_cb (SushiFontWidget *font_widget,
 
     gd_main_toolbar_set_labels (GD_MAIN_TOOLBAR (self->toolbar),
                                 face->family_name, face->style_name);
-
-    install_button_refresh_appearance (self, NULL);
 }
 
 static void
@@ -542,8 +391,6 @@ font_view_ensure_model (FontViewApplication *self)
         return;
 
     self->model = font_view_model_new ();
-    g_signal_connect (self->model, "config-changed",
-                      G_CALLBACK (font_model_config_changed_cb), self);
     self->filter_model = gtk_tree_model_filter_new (self->model, NULL);
     gtk_tree_model_filter_set_visible_func (GTK_TREE_MODEL_FILTER (self->filter_model),
                                             font_visible_func, self, NULL);
@@ -563,13 +410,6 @@ font_view_application_do_open (FontViewApplication *self,
                                                     FALSE);
     g_signal_connect (self->info_button, "clicked",
                       G_CALLBACK (info_button_clicked_cb), self);
-
-    /* add install button */
-    self->install_button = gd_main_toolbar_add_button (GD_MAIN_TOOLBAR (self->toolbar),
-                                                       NULL, _("Install"),
-                                                       FALSE);
-    g_signal_connect (self->install_button, "clicked",
-                      G_CALLBACK (install_button_clicked_cb), self);
 
     self->back_button = gd_main_toolbar_add_button (GD_MAIN_TOOLBAR (self->toolbar),
                                                     "go-previous-symbolic", _("Back"),
@@ -669,11 +509,6 @@ font_view_application_do_overview (FontViewApplication *self)
         self->info_button = NULL;
     }
 
-    if (self->install_button) {
-        gtk_widget_destroy (self->install_button);
-        self->install_button = NULL;
-    }
-
     font_view_ensure_model (self);
 
     gd_main_toolbar_set_labels (GD_MAIN_TOOLBAR (self->toolbar), _("All Fonts"), NULL);
@@ -756,46 +591,6 @@ font_view_application_open (GApplication *application,
 }
 
 static void
-action_quit (GSimpleAction *action,
-             GVariant *parameter,
-             gpointer user_data)
-{
-    FontViewApplication *self = user_data;
-    gtk_widget_destroy (self->main_window);
-}
-
-static void
-action_about (GSimpleAction *action,
-              GVariant *parameter,
-              gpointer user_data)
-{
-    FontViewApplication *self = user_data;
-    const gchar *authors[] = {
-        "Mate Developer",
-        "Cosimo Cecchi",
-        "James Henstridge",
-        NULL
-    };
-
-    gtk_show_about_dialog (GTK_WINDOW (self->main_window),
-                           "version", VERSION,
-                           "authors", authors,
-                           "program-name", _("Font Viewer"),
-                           "comments", _("View fonts on your system"),
-                           "logo-icon-name", FONT_VIEW_ICON_NAME,
-                           "translator-credits", _("translator-credits"),
-                           "license-type", GTK_LICENSE_GPL_2_0,
-                           "wrap-license", TRUE,
-                           NULL);
-
-}
-
-static GActionEntry action_entries[] = {
-    { "about", action_about, NULL, NULL, NULL },
-    { "quit", action_quit, NULL, NULL, NULL }
-};
-
-static void
 search_text_changed (GtkEntry *entry,
                      FontViewApplication *self)
 {
@@ -807,20 +602,8 @@ font_view_application_startup (GApplication *application)
 {
     FontViewApplication *self = FONT_VIEW_APPLICATION (application);
     GtkWidget *window, *swin;
-    GtkBuilder *builder;
-    GMenuModel *menu;
 
     G_APPLICATION_CLASS (font_view_application_parent_class)->startup (application);
-
-    g_action_map_add_action_entries (G_ACTION_MAP (self), action_entries,
-                                     G_N_ELEMENTS (action_entries), self);
-    builder = gtk_builder_new ();
-    gtk_builder_add_from_string (builder, app_menu, -1, NULL);
-    menu = G_MENU_MODEL (gtk_builder_get_object (builder, "app-menu"));
-    gtk_application_set_app_menu (GTK_APPLICATION (self), menu);
-
-    g_object_unref (builder);
-    g_object_unref (menu);
 
     self->main_window = window = gtk_application_window_new (GTK_APPLICATION (application));
 
