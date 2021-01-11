@@ -176,7 +176,6 @@ main (int argc,
     gchar *contents = NULL;
     gboolean retval, default_thumbstr = TRUE;
     gint rv = 1;
-    GdkRGBA black = { 0.0, 0.0, 0.0, 1.0 };
     cairo_surface_t *surface;
     cairo_t *cr;
     cairo_text_extents_t text_extents;
@@ -196,14 +195,9 @@ main (int argc,
 	    { NULL }
     };
 
-    bindtextdomain (GETTEXT_PACKAGE, MATELOCALEDIR);
-    bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
-    textdomain (GETTEXT_PACKAGE);
-
     setlocale (LC_ALL, "");
 
     context = g_option_context_new (NULL);
-    g_option_context_add_main_entries (context, options, GETTEXT_PACKAGE);
 
     retval = g_option_context_parse (context, &argc, &argv, &gerror);
     if (!retval) {
@@ -293,7 +287,7 @@ main (int argc,
                      PADDING_HORIZONTAL - text_extents.x_bearing + (thumb_size - scale * text_extents.width) / 2.0,
                      PADDING_VERTICAL - text_extents.y_bearing + (thumb_size - scale * text_extents.height) / 2.0);
 
-    gdk_cairo_set_source_rgba (cr, &black);
+    cairo_set_source_rgba (cr, 0.0, 0.0, 0.0, 1.0);
     cairo_show_text (cr, str);
     cairo_destroy (cr);
 

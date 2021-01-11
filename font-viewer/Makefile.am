@@ -1,6 +1,4 @@
-
-AM_CPPFLAGS = $(WARN_CFLAGS) $(FONT_VIEWER_CFLAGS) $(MATECC_CAPPLETS_CFLAGS) -DDIRECTORY_DIR=\"$(directorydir)\" \
-  -DMATELOCALEDIR=\"$(datadir)/locale\"
+AM_CPPFLAGS = $(FONT_VIEWER_CFLAGS)
 
 bin_PROGRAMS = mate-thumbnail-font mate-font-viewer
 
@@ -37,7 +35,7 @@ desktopdir = $(datadir)/applications
 desktop_in_files = mate-font-viewer.desktop.in
 desktop_DATA = $(desktop_in_files:.desktop.in=.desktop)
 $(desktop_DATA): $(desktop_in_files)
-	$(AM_V_GEN) $(MSGFMT) --desktop --keyword= --keyword=Name --keyword=Comment --keyword=Keywords --template $< -d $(top_srcdir)/po -o $@
+	cp $< $@
 
 CLEANFILES = $(desktop_DATA) \
   $(schemas_DATA) $(directory_DATA)

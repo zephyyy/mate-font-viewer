@@ -558,7 +558,7 @@ get_fallback_icon (void)
         return NULL;
 
     pix = gtk_icon_info_load_icon (icon_info, NULL);
-    g_object_unref (icon_info);
+    gtk_icon_info_free (icon_info);
 
     return pix;
 }

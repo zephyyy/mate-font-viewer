@@ -82,7 +82,6 @@ static const gchar punctuation_text_stock[] = "0123456789.:,;(*!?')";
 static void
 draw_string (SushiFontWidget *self,
              cairo_t *cr,
-             GtkBorder padding,
 	     const gchar *text,
 	     gint *pos_y)
 {
@@ -100,10 +99,11 @@ draw_string (SushiFontWidget *self,
     *pos_y += font_extents.ascent + font_extents.descent +
       extents.y_advance + LINE_SPACING / 2;
   if (text_dir == GTK_TEXT_DIR_LTR)
-    pos_x = padding.left;
+    pos_x = 0;
   else {
-    pos_x = gtk_widget_get_allocated_width (GTK_WIDGET (self)) -
-      extents.x_advance - padding.right;
+    GtkAllocation allocation;
+    gtk_widget_get_allocation (GTK_WIDGET (self), &allocation);
+    pos_x = allocation.width - extents.x_advance;
   }
 
   cairo_move_to (cr, pos_x, *pos_y);
@@ -323,9 +323,7 @@ build_sizes_table (FT_Face face,
 
 static void
 sushi_font_widget_size_request (GtkWidget *drawing_area,
-                                gint *width,
-                                gint *height,
-                                gint *min_height)
+                                GtkRequisition *requisition)
 {
   SushiFontWidget *self = SUSHI_FONT_WIDGET (drawing_area);
   SushiFontWidgetPrivate *priv = self->priv;
@@ -337,36 +335,22 @@ sushi_font_widget_size_request (GtkWidget *drawing_area,
   cairo_t *cr;
   cairo_surface_t *surface;
   FT_Face face = priv->face;
-  GtkStyleContext *context;
-  GtkStateFlags state;
-  GtkBorder padding;
 
   if (face == NULL) {
-    if (width != NULL)
-      *width = 1;
-    if (height != NULL)
-      *height = 1;
-    if (min_height != NULL)
-      *min_height = 1;
-
+    requisition->width = 1;
+    requisition->height = 1;
     return;
   }
-
-  if (min_height != NULL)
-    *min_height = -1;
 
   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
                                         SURFACE_SIZE, SURFACE_SIZE);
   cr = cairo_create (surface);
-  context = gtk_widget_get_style_context (drawing_area);
-  state = gtk_style_context_get_state (context);
-  gtk_style_context_get_padding (context, state, &padding);
 
   sizes = build_sizes_table (face, &n_sizes, &alpha_size, &title_size);
 
   /* calculate size of pixmap to use */
-  pixmap_width = padding.left + padding.right;
-  pixmap_height = padding.top + padding.bottom;
+  pixmap_width = 0;
+  pixmap_height = 0;
 
   font = cairo_ft_font_face_create_for_ft_face (face, 0);
   cairo_set_font_face (cr, font);
@@ -378,7 +362,7 @@ sushi_font_widget_size_request (GtkWidget *drawing_area,
       cairo_text_extents (cr, self->priv->font_name, &extents);
       pixmap_height += font_extents.ascent + font_extents.descent +
         extents.y_advance + LINE_SPACING;
-      pixmap_width = MAX (pixmap_width, extents.width + padding.left + padding.right);
+      pixmap_width = MAX (pixmap_width, extents.width);
   }
 
   pixmap_height += SECTION_SPACING / 2;
@@ -389,21 +373,21 @@ sushi_font_widget_size_request (GtkWidget *drawing_area,
     cairo_text_extents (cr, self->priv->lowercase_text, &extents);
     pixmap_height += font_extents.ascent + font_extents.descent +
       extents.y_advance + LINE_SPACING;
-    pixmap_width = MAX (pixmap_width, extents.width + padding.left + padding.right);
+    pixmap_width = MAX (pixmap_width, extents.width);
   }
 
   if (self->priv->uppercase_text != NULL) {
     cairo_text_extents (cr, self->priv->uppercase_text, &extents);
     pixmap_height += font_extents.ascent + font_extents.descent +
       extents.y_advance + LINE_SPACING;
-    pixmap_width = MAX (pixmap_width, extents.width + padding.left + padding.right);
+    pixmap_width = MAX (pixmap_width, extents.width);
   }
 
   if (self->priv->punctuation_text != NULL) {
     cairo_text_extents (cr, self->priv->punctuation_text, &extents);
     pixmap_height += font_extents.ascent + font_extents.descent +
       extents.y_advance + LINE_SPACING;
-    pixmap_width = MAX (pixmap_width, extents.width + padding.left + padding.right);
+    pixmap_width = MAX (pixmap_width, extents.width);
   }
 
   if (self->priv->sample_string != NULL) {
@@ -415,85 +399,52 @@ sushi_font_widget_size_request (GtkWidget *drawing_area,
       cairo_text_extents (cr, self->priv->sample_string, &extents);
       pixmap_height += font_extents.ascent + font_extents.descent +
         extents.y_advance + LINE_SPACING;
-      pixmap_width = MAX (pixmap_width, extents.width + padding.left + padding.right);
-
-      if ((i == 7) && (min_height != NULL))
-        *min_height = pixmap_height;
+      pixmap_width = MAX (pixmap_width, extents.width);
     }
   }
 
-  pixmap_height += padding.bottom + SECTION_SPACING;
+  pixmap_height += SECTION_SPACING;
 
-  if (min_height != NULL && *min_height == -1)
-    *min_height = pixmap_height;
-
-  if (width != NULL)
-    *width = pixmap_width;
-
-  if (height != NULL)
-    *height = pixmap_height;
+  requisition->width = pixmap_width;
+  requisition->height = pixmap_height;
 
   cairo_destroy (cr);
   cairo_surface_destroy (surface);
   g_free (sizes);
 }
 
-static void
-sushi_font_widget_get_preferred_width (GtkWidget *drawing_area,
-                                       gint *minimum_width,
-                                       gint *natural_width)
-{
-  gint width;
-
-  sushi_font_widget_size_request (drawing_area, &width, NULL, NULL);
-
-  *minimum_width = *natural_width = width;
-}
-
-static void
-sushi_font_widget_get_preferred_height (GtkWidget *drawing_area,
-                                        gint *minimum_height,
-                                        gint *natural_height)
-{
-  gint height, min_height;
-
-  sushi_font_widget_size_request (drawing_area, NULL, &height, &min_height);
-
-  *minimum_height = min_height;
-  *natural_height = height;
-}
-
 static gboolean
-sushi_font_widget_draw (GtkWidget *drawing_area,
-                        cairo_t *cr)
+sushi_font_widget_expose_event (GtkWidget *drawing_area,
+                                GdkEventExpose *expose)
 {
   SushiFontWidget *self = SUSHI_FONT_WIDGET (drawing_area);
   SushiFontWidgetPrivate *priv = self->priv;
   gint *sizes = NULL, n_sizes, alpha_size, title_size, pos_y = 0, i;
   cairo_font_face_t *font;
   FT_Face face = priv->face;
-  GtkStyleContext *context;
-  GdkRGBA color;
-  GtkBorder padding;
-  GtkStateFlags state;
+  GdkColor color;
+  GtkStateType state;
+  GtkAllocation allocation;
   gint allocated_width, allocated_height;
+  cairo_t *cr = NULL;
 
   if (face == NULL)
     goto end;
 
-  context = gtk_widget_get_style_context (drawing_area);
-  state = gtk_style_context_get_state (context);
+  cr = gdk_cairo_create (gtk_widget_get_window (drawing_area));
+  state = gtk_widget_get_state (drawing_area);
 
-  allocated_width = gtk_widget_get_allocated_width (drawing_area);
-  allocated_height = gtk_widget_get_allocated_height (drawing_area);
+  gtk_widget_get_allocation (drawing_area, &allocation);
+  allocated_width = allocation.width;
+  allocated_height = allocation.height;
 
-  gtk_render_background (context, cr,
-                         0, 0, allocated_width, allocated_height);
+  gtk_paint_box (drawing_area->style, gtk_widget_get_window (drawing_area),
+                 state, GTK_SHADOW_NONE, NULL, drawing_area, NULL,
+                 0, 0, allocated_width, allocated_height);
 
-  gtk_style_context_get_color (context, state, &color);
-  gtk_style_context_get_padding (context, state, &padding);
+  color = drawing_area->style->fg[state];
 
-  gdk_cairo_set_source_rgba (cr, &color);
+  gdk_cairo_set_source_color (cr, &color);
 
   sizes = build_sizes_table (face, &n_sizes, &alpha_size, &title_size);
 
@@ -505,7 +456,7 @@ sushi_font_widget_draw (GtkWidget *drawing_area,
 
   if (self->priv->font_name != NULL) {
     cairo_set_font_size (cr, title_size);
-    draw_string (self, cr, padding, self->priv->font_name, &pos_y);
+    draw_string (self, cr, self->priv->font_name, &pos_y);
   }
 
   if (pos_y > allocated_height)
@@ -515,17 +466,17 @@ sushi_font_widget_draw (GtkWidget *drawing_area,
   cairo_set_font_size (cr, alpha_size);
 
   if (self->priv->lowercase_text != NULL)
-    draw_string (self, cr, padding, self->priv->lowercase_text, &pos_y);
+    draw_string (self, cr, self->priv->lowercase_text, &pos_y);
   if (pos_y > allocated_height)
     goto end;
 
   if (self->priv->uppercase_text != NULL)
-    draw_string (self, cr, padding, self->priv->uppercase_text, &pos_y);
+    draw_string (self, cr, self->priv->uppercase_text, &pos_y);
   if (pos_y > allocated_height)
     goto end;
 
   if (self->priv->punctuation_text != NULL)
-    draw_string (self, cr, padding, self->priv->punctuation_text, &pos_y);
+    draw_string (self, cr, self->priv->punctuation_text, &pos_y);
   if (pos_y > allocated_height)
     goto end;
 
@@ -533,13 +484,15 @@ sushi_font_widget_draw (GtkWidget *drawing_area,
 
   for (i = 0; i < n_sizes; i++) {
     cairo_set_font_size (cr, sizes[i]);
-    draw_string (self, cr, padding, self->priv->sample_string, &pos_y);
+    draw_string (self, cr, self->priv->sample_string, &pos_y);
     if (pos_y > allocated_height)
       break;
   }
 
  end:
   g_free (sizes);
+  if (cr)
+    cairo_destroy (cr);
 
   return FALSE;
 }
@@ -593,9 +546,6 @@ sushi_font_widget_init (SushiFontWidget *self)
 
   if (err != FT_Err_Ok)
     g_error ("Unable to initialize FreeType");
-
-  gtk_style_context_add_class (gtk_widget_get_style_context (GTK_WIDGET (self)),
-                               GTK_STYLE_CLASS_VIEW);
 }
 
 static void
@@ -685,9 +635,8 @@ sushi_font_widget_class_init (SushiFontWidgetClass *klass)
   oclass->get_property = sushi_font_widget_get_property;
   oclass->constructed = sushi_font_widget_constructed;
 
-  wclass->draw = sushi_font_widget_draw;
-  wclass->get_preferred_width = sushi_font_widget_get_preferred_width;
-  wclass->get_preferred_height = sushi_font_widget_get_preferred_height;
+  wclass->expose_event = sushi_font_widget_expose_event;
+  wclass->size_request = sushi_font_widget_size_request;
 
   properties[PROP_URI] =
     g_param_spec_string ("uri",

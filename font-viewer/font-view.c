@@ -46,13 +46,12 @@
   (G_TYPE_CHECK_INSTANCE_CAST ((obj), FONT_VIEW_TYPE_APPLICATION, FontViewApplication))
 
 typedef struct {
-    GtkApplication parent;
+    GApplication parent;
 
     GtkWidget *main_window;
-    GtkWidget *main_grid;
+    GtkWidget *main_box;
     GtkWidget *toolbar;
     GtkWidget *title_label;
-    GtkWidget *side_grid;
     GtkWidget *font_widget;
     GtkWidget *info_button;
     GtkWidget *back_button;
@@ -60,9 +59,7 @@ typedef struct {
     GtkWidget *swin_view;
     GtkWidget *swin_preview;
     GtkWidget *icon_view;
-    GtkWidget *search_bar;
-    GtkWidget *entry;
-    GtkWidget *search_button;
+    GtkWidget *search_entry;
 
     GtkTreeModel *model;
     GtkTreeModel *filter_model;
@@ -71,10 +68,10 @@ typedef struct {
 } FontViewApplication;
 
 typedef struct {
-    GtkApplicationClass parent_class;
+    GApplicationClass parent_class;
 } FontViewApplicationClass;
 
-G_DEFINE_TYPE (FontViewApplication, font_view_application, GTK_TYPE_APPLICATION);
+G_DEFINE_TYPE (FontViewApplication, font_view_application, G_TYPE_APPLICATION);
 
 static void font_view_application_do_overview (FontViewApplication *self);
 
@@ -141,51 +138,51 @@ strip_version (gchar **original)
 }
 
 static void
-add_row (GtkWidget *grid,
-	 const gchar *name,
-	 const gchar *value,
-	 gboolean multiline)
+count_children (GtkWidget *widget,
+                gpointer user_data)
 {
-    GtkWidget *name_w, *label;
-
-    name_w = gtk_label_new (name);
-    gtk_style_context_add_class (gtk_widget_get_style_context (name_w), "dim-label");
-    gtk_label_set_xalign (GTK_LABEL (name_w), 1.0);
-    gtk_label_set_yalign (GTK_LABEL (name_w), 0.0);
-
-    gtk_container_add (GTK_CONTAINER (grid), name_w);
-
-    label = gtk_label_new (value);
-    gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-    gtk_label_set_yalign (GTK_LABEL (label), 0.0);
-    gtk_label_set_selectable (GTK_LABEL(label), TRUE);
-
-    gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
-
-    if (multiline && g_utf8_strlen (value, -1) > 64) {
-        gtk_label_set_width_chars (GTK_LABEL (label), 64);
-        gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
-    }
-    gtk_label_set_max_width_chars (GTK_LABEL (label), 64);
-
-    gtk_grid_attach_next_to (GTK_GRID (grid), label,
-                             name_w, GTK_POS_RIGHT,
-                             1, 1);
+    gint *child_count = user_data;
+    (*child_count)++;
 }
 
 static void
-populate_grid (FontViewApplication *self,
-               GtkWidget *grid,
-	       FT_Face face)
+add_row (GtkWidget *table,
+	 const gchar *name,
+	 const gchar *value)
+{
+    GtkWidget *name_w, *label;
+    gint child_count = 0, row, i;
+
+    gtk_container_foreach (GTK_CONTAINER (table), count_children, &child_count);
+    row = child_count / 2;
+    name_w = gtk_label_new (name);
+    gtk_misc_set_alignment (GTK_MISC (name_w), 1.0, 0.0);
+
+    gtk_table_attach_defaults (GTK_TABLE (table), name_w, 0, 1, row, row + 1);
+
+    label = gtk_label_new (value);
+    gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.0);
+    gtk_label_set_selectable (GTK_LABEL(label), TRUE);
+
+    gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
+    gtk_label_set_width_chars (GTK_LABEL (label), 64);
+
+    gtk_table_attach_defaults (GTK_TABLE (table), label, 1, 2, row, row + 1);
+}
+
+static void
+populate_table (FontViewApplication *self,
+                GtkWidget *table,
+	        FT_Face face)
 {
     gchar *s;
     GFileInfo *info;
     PS_FontInfoRec ps_info;
 
-    add_row (grid, _("Name"), face->family_name, FALSE);
+    add_row (table, _("Name"), face->family_name);
 
     if (face->style_name)
-        add_row (grid, _("Style"), face->style_name, FALSE);
+        add_row (table, _("Style"), face->style_name);
 
     info = g_file_query_info (self->font_file,
                               G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE ","
@@ -195,7 +192,7 @@ populate_grid (FontViewApplication *self,
 
     if (info != NULL) {
         s = g_content_type_get_description (g_file_info_get_content_type (info));
-        add_row (grid, _("Type"), s, FALSE);
+        add_row (table, _("Type"), s);
         g_free (s);
 
         g_object_unref (info);
@@ -241,24 +238,24 @@ populate_grid (FontViewApplication *self,
 
 	if (version) {
             strip_version (&version);
-            add_row (grid, _("Version"), version, FALSE);
+            add_row (table, _("Version"), version);
 	    g_free (version);
 	}
 	if (copyright) {
 	    strip_whitespace (&copyright);
-	    add_row (grid, _("Copyright"), copyright, TRUE);
+	    add_row (table, _("Copyright"), copyright);
 	    g_free (copyright);
 	}
 	if (description) {
 	    strip_whitespace (&description);
-	    add_row (grid, _("Description"), description, TRUE);
+	    add_row (table, _("Description"), description);
 	    g_free (description);
 	}
     } else if (FT_Get_PS_Font_Info (face, &ps_info) == 0) {
 	if (ps_info.version && g_utf8_validate (ps_info.version, -1, NULL))
-	    add_row (grid, _("Version"), ps_info.version, FALSE);
+	    add_row (table, _("Version"), ps_info.version);
 	if (ps_info.notice && g_utf8_validate (ps_info.notice, -1, NULL))
-	    add_row (grid, _("Copyright"), ps_info.notice, TRUE);
+	    add_row (table, _("Copyright"), ps_info.notice);
     }
 }
 
@@ -322,30 +319,28 @@ info_button_clicked_cb (GtkButton *button,
                         gpointer user_data)
 {
     FontViewApplication *self = user_data;
-    GtkWidget *grid, *dialog;
+    GtkWidget *alignment, *table, *dialog;
     FT_Face face = sushi_font_widget_get_ft_face (SUSHI_FONT_WIDGET (self->font_widget));
 
     if (face == NULL)
         return;
 
-    grid = gtk_grid_new ();
-    gtk_orientable_set_orientation (GTK_ORIENTABLE (grid), GTK_ORIENTATION_VERTICAL);
-    g_object_set (grid,
-                  "margin-top", 6,
-                  "margin-start", 16,
-                  "margin-end", 16,
-                  "margin-bottom", 6,
-                  NULL);
-    gtk_grid_set_column_spacing (GTK_GRID (grid), 8);
-    gtk_grid_set_row_spacing (GTK_GRID (grid), 2);
+    alignment = gtk_alignment_new (0, 0, 0, 0);
+    gtk_alignment_set_padding (GTK_ALIGNMENT (alignment), 6, 6, 16, 16);
 
-    populate_grid (self, grid, face);
+    table = gtk_table_new (0, 2, FALSE);
+    gtk_container_add (GTK_CONTAINER (alignment), table);
+    gtk_table_set_col_spacings (GTK_TABLE (table), 8);
+    gtk_table_set_row_spacings (GTK_TABLE (table), 2);
+
+    populate_table (self, table, face);
 
     dialog = gtk_dialog_new_with_buttons ( _("Info"), GTK_WINDOW (self->main_window),
                                           GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
                                           "gtk-close", GTK_RESPONSE_CLOSE,
                                           NULL);
-    gtk_container_add (GTK_CONTAINER (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), grid);
+    gtk_container_add (GTK_CONTAINER (gtk_dialog_get_content_area
+                       (GTK_DIALOG (dialog))), alignment);
     g_signal_connect (dialog, "response",
                       G_CALLBACK (gtk_widget_destroy), NULL);
     gtk_widget_show_all (dialog);
@@ -363,10 +358,9 @@ font_visible_func (GtkTreeModel *model,
   char *cf_name;
   char *cf_search;
 
-  if (!gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (self->search_button)))
+  search = gtk_entry_get_text (GTK_ENTRY (self->search_entry));
+  if (!search || !search[0])
     return TRUE;
-
-  search = gtk_entry_get_text (GTK_ENTRY (self->entry));
 
   gtk_tree_model_get (model, iter,
                       COLUMN_NAME, &name,
@@ -403,33 +397,22 @@ font_view_application_do_open (FontViewApplication *self,
 {
     gchar *uri;
 
+    gtk_widget_show (self->back_button);
+    gtk_widget_show (self->info_button);
+    gtk_widget_hide (self->search_entry);
     font_view_ensure_model (self);
-
-    self->info_button = gd_main_toolbar_add_button (GD_MAIN_TOOLBAR (self->toolbar),
-                                                    NULL, _("Info"),
-                                                    FALSE);
-    g_signal_connect (self->info_button, "clicked",
-                      G_CALLBACK (info_button_clicked_cb), self);
-
-    self->back_button = gd_main_toolbar_add_button (GD_MAIN_TOOLBAR (self->toolbar),
-                                                    "go-previous-symbolic", _("Back"),
-                                                    TRUE);
-    g_signal_connect (self->back_button, "clicked",
-                      G_CALLBACK (back_button_clicked_cb), self);
-
-    gtk_widget_set_vexpand (self->toolbar, FALSE);
 
     uri = g_file_get_uri (file);
 
     if (self->font_widget == NULL) {
-        GdkRGBA white = { 1.0, 1.0, 1.0, 1.0 };
-        GdkRGBA black = { 0.0, 0.0, 0.0, 1.0 };
+        GdkColor white = { 0, 0xffff, 0xffff, 0xffff };
+        GdkColor black = { 0, };
         GtkWidget *w;
 
         self->font_widget = GTK_WIDGET (sushi_font_widget_new (uri, face_index));
 
-        gtk_widget_override_color (self->font_widget, GTK_STATE_NORMAL, &black);
-        gtk_widget_override_background_color (self->font_widget, GTK_STATE_FLAG_NORMAL, &white);
+        gtk_widget_modify_fg (self->font_widget, GTK_STATE_NORMAL, &black);
+        gtk_widget_modify_bg (self->font_widget, GTK_STATE_NORMAL, &white);
 
         w = gtk_viewport_new (NULL, NULL);
         gtk_viewport_set_shadow_type (GTK_VIEWPORT (w), GTK_SHADOW_NONE);
@@ -499,16 +482,9 @@ font_view_application_do_overview (FontViewApplication *self)
 {
     g_clear_object (&self->font_file);
 
-    if (self->back_button) {
-        gtk_widget_destroy (self->back_button);
-        self->back_button = NULL;
-    }
-
-    if (self->info_button) {
-        gtk_widget_destroy (self->info_button);
-        self->info_button = NULL;
-    }
-
+    gtk_widget_hide (self->back_button);
+    gtk_widget_hide (self->info_button);
+    gtk_widget_show (self->search_entry);
     font_view_ensure_model (self);
 
     gd_main_toolbar_set_labels (GD_MAIN_TOOLBAR (self->toolbar), _("All Fonts"), NULL);
@@ -523,9 +499,9 @@ font_view_application_do_overview (FontViewApplication *self)
                       "margin", VIEW_MARGIN,
                       NULL);
 
-        gtk_widget_set_vexpand (GTK_WIDGET (icon_view), TRUE);
         gtk_icon_view_set_selection_mode (GTK_ICON_VIEW (icon_view), GTK_SELECTION_NONE);
         gtk_container_add (GTK_CONTAINER (self->swin_view), icon_view);
+	gtk_widget_set_size_request (icon_view, 540, -1);
 
         cell = gtk_cell_renderer_pixbuf_new ();
         g_object_set (cell,
@@ -554,6 +530,7 @@ font_view_application_do_overview (FontViewApplication *self)
 
     gtk_notebook_set_current_page (GTK_NOTEBOOK (self->notebook), 0);
     gtk_widget_show_all (self->swin_view);
+    gtk_widget_grab_focus (self->search_entry);
 }
 
 static void
@@ -597,6 +574,18 @@ search_text_changed (GtkEntry *entry,
   gtk_tree_model_filter_refilter (GTK_TREE_MODEL_FILTER (self->filter_model));
 }
 
+static gboolean
+key_press (GtkWidget *widget,
+           GdkEvent *event) {
+    if (event->key.state & GDK_CONTROL_MASK) {
+        if (event->key.keyval == 113 || event->key.keyval == 119) {
+            gtk_widget_destroy (widget);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 static void
 font_view_application_startup (GApplication *application)
 {
@@ -605,58 +594,65 @@ font_view_application_startup (GApplication *application)
 
     G_APPLICATION_CLASS (font_view_application_parent_class)->startup (application);
 
-    self->main_window = window = gtk_application_window_new (GTK_APPLICATION (application));
+    gtk_init (NULL, NULL);
+    self->main_window = window = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+    g_application_hold (application);
+    g_signal_connect_swapped (window, "destroy",
+                              G_CALLBACK (g_application_release), application);
 
-    GtkStyleContext *context;
-    context = gtk_widget_get_style_context (GTK_WIDGET (self->main_window));
-    gtk_style_context_add_class (context, "font-viewer");
+    gtk_widget_set_name (window, "font-viewer");
 
     gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
-    gtk_window_set_default_size (GTK_WINDOW (window), 800, 600);
+    gtk_window_set_default_size (GTK_WINDOW (window), 750, 550);
     gtk_window_set_icon_name (GTK_WINDOW (window), FONT_VIEW_ICON_NAME);
-    gtk_window_set_hide_titlebar_when_maximized (GTK_WINDOW (window), TRUE);
     gtk_window_set_title (GTK_WINDOW (window), _("Font Viewer"));
 
-    self->main_grid = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-    gtk_container_add (GTK_CONTAINER (self->main_window), self->main_grid);
+    gtk_widget_set_events (window, gtk_widget_get_events (window) | GDK_KEY_PRESS_MASK);
+    g_signal_connect (window, "key-press-event", G_CALLBACK (key_press), NULL);
+
+    self->main_box = gtk_vbox_new (FALSE, 0);
+    gtk_container_add (GTK_CONTAINER (self->main_window), self->main_box);
 
     self->toolbar = gd_main_toolbar_new ();
-    gtk_style_context_add_class (gtk_widget_get_style_context (self->toolbar), "menubar");
-    self->search_button = gd_main_toolbar_add_toggle (GD_MAIN_TOOLBAR (self->toolbar),
-                                                        NULL, _("Search"),
-                                                        FALSE);
-    gtk_container_add (GTK_CONTAINER (self->main_grid), self->toolbar);
+    gtk_widget_set_name (self->toolbar, "menubar");
+    gtk_box_pack_start (GTK_BOX (self->main_box), self->toolbar, FALSE, FALSE, 0);
+
+    self->info_button = gd_main_toolbar_add_button (GD_MAIN_TOOLBAR (self->toolbar),
+                                                    NULL, _("Info"),
+                                                    FALSE);
+    g_signal_connect (self->info_button, "clicked",
+                      G_CALLBACK (info_button_clicked_cb), self);
+
+    self->back_button = gd_main_toolbar_add_button (GD_MAIN_TOOLBAR (self->toolbar),
+                                                    "go-previous-symbolic", _("Back"),
+                                                    TRUE);
+    g_signal_connect (self->back_button, "clicked",
+                      G_CALLBACK (back_button_clicked_cb), self);
+
+    self->search_entry = gtk_entry_new ();
+    gtk_entry_set_width_chars (GTK_ENTRY (self->search_entry), 20);
+    gtk_entry_set_icon_from_stock (GTK_ENTRY (self->search_entry),
+                                   GTK_ENTRY_ICON_SECONDARY, GTK_STOCK_FIND);
+    gtk_entry_set_icon_activatable (GTK_ENTRY (self->search_entry),
+                                    GTK_ENTRY_ICON_SECONDARY, FALSE);
+    gd_main_toolbar_add_widget (GD_MAIN_TOOLBAR (self->toolbar), self->search_entry, FALSE);
+    g_signal_connect (self->search_entry, "changed", G_CALLBACK (search_text_changed), self);
 
     self->notebook = gtk_notebook_new ();
-    gtk_container_add (GTK_CONTAINER (self->main_grid), self->notebook);
-    gtk_widget_set_hexpand (self->notebook, TRUE);
-    gtk_widget_set_vexpand (self->notebook, TRUE);
+    gtk_box_pack_start (GTK_BOX (self->main_box), self->notebook, TRUE, TRUE, 0);
     gtk_notebook_set_show_tabs (GTK_NOTEBOOK (self->notebook), FALSE);
 
     self->swin_view = swin = gtk_scrolled_window_new (NULL, NULL);
     gtk_scrolled_window_set_shadow_type (GTK_SCROLLED_WINDOW (swin), GTK_SHADOW_IN);
     gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (swin),
-				    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_container_add (GTK_CONTAINER (self->notebook), swin);
 
     self->swin_preview = swin = gtk_scrolled_window_new (NULL, NULL);
     gtk_scrolled_window_set_shadow_type (GTK_SCROLLED_WINDOW (swin), GTK_SHADOW_IN);
     gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (swin),
-         			    GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+                                    GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     gtk_container_add (GTK_CONTAINER (self->notebook), swin);
-
-    self->search_bar = gtk_search_bar_new();
-    gtk_container_add (GTK_CONTAINER (self->main_grid), self->search_bar);
-
-    self->entry = gtk_search_entry_new();
-    gtk_entry_set_width_chars (GTK_ENTRY (self->entry), 40);
-    gtk_container_add (GTK_CONTAINER (self->search_bar), self->entry);
-
-    g_object_bind_property (self->search_bar, "search-mode-enabled",
-                            self->search_button, "active",
-                            G_BINDING_BIDIRECTIONAL);
-
-    g_signal_connect (self->entry, "search-changed", G_CALLBACK (search_text_changed), self);
 
     gtk_widget_show_all (window);
 }
@@ -727,10 +723,6 @@ main (int argc,
 {
     GApplication *app;
     gint retval;
-
-    bindtextdomain (GETTEXT_PACKAGE, MATELOCALEDIR);
-    bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
-    textdomain (GETTEXT_PACKAGE);
 
     app = font_view_application_new ();
     retval = g_application_run (app, argc, argv);

@@ -65,17 +65,6 @@ struct _MateDesktopThumbnailFactoryClass {
 GType      mate_desktop_thumbnail_factory_get_type (void);
 MateDesktopThumbnailFactory *mate_desktop_thumbnail_factory_new      (MateDesktopThumbnailSize     size);
 
-char *     mate_desktop_thumbnail_factory_lookup   (MateDesktopThumbnailFactory *factory,
-                                                    const char                  *uri,
-                                                    time_t                       mtime);
-
-gboolean   mate_desktop_thumbnail_factory_has_valid_failed_thumbnail (MateDesktopThumbnailFactory *factory,
-                                                                      const char                  *uri,
-                                                                      time_t                       mtime);
-gboolean   mate_desktop_thumbnail_factory_can_thumbnail (MateDesktopThumbnailFactory *factory,
-                                                         const char                  *uri,
-                                                         const char                  *mime_type,
-                                                         time_t                       mtime);
 GdkPixbuf *  mate_desktop_thumbnail_factory_generate_thumbnail (MateDesktopThumbnailFactory *factory,
                                                                 const char                  *uri,
                                                                 const char                  *mime_type);
@@ -89,13 +78,9 @@ void       mate_desktop_thumbnail_factory_create_failed_thumbnail (MateDesktopTh
 
 
 /* Thumbnailing utils: */
-gboolean   mate_desktop_thumbnail_has_uri           (GdkPixbuf          *pixbuf,
-                                                     const char         *uri);
 gboolean   mate_desktop_thumbnail_is_valid          (GdkPixbuf          *pixbuf,
                                                      const char         *uri,
                                                      time_t              mtime);
-char *     mate_desktop_thumbnail_path_for_uri      (const char         *uri,
-                                                     MateDesktopThumbnailSize  size);
 
 G_END_DECLS
 
